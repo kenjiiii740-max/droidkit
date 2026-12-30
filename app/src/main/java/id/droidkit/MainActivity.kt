@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.droidkit.domain.DroidKitViewModel
+import id.droidkit.feature.home.MonitorScreen
 import id.droidkit.feature.apps.AppsScreen
 import id.droidkit.feature.battery.BatteryScreen
 import id.droidkit.feature.clipboard.ClipboardScreen
@@ -51,7 +52,9 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun DroidKitApp(vm: DroidKitViewModel = viewModel()) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner, vm) { lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (isActive) { vm.refreshLiveData(); delay(2000) } } }
+    val history = remember { mutableStateListOf<Float>() }
+    var tab by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(lifecycleOwner, vm) { lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (isActive) { vm.refreshLiveData(); vm.device.value.let { if (it.ramTotal > 0) history.add(1f - it.ramAvailable.toFloat() / it.ramTotal) }; if (history.size > 60) history.removeAt(0); delay(2000) } } }
     val device by vm.device.collectAsStateWithLifecycle(); val network by vm.network.collectAsStateWithLifecycle(); val storage by vm.storage.collectAsStateWithLifecycle(); val battery by vm.battery.collectAsStateWithLifecycle(); val apps by vm.apps.collectAsStateWithLifecycle(); val appsLoading by vm.appsLoading.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf("home") }
     val current = titles[selected] ?: "DroidKit"
@@ -70,7 +73,11 @@ class MainActivity : ComponentActivity() {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
             when (selected) {
-                "home" -> Gulir {
+                "home" -> {
+                    TabRow(selectedTabIndex = tab) {
+                        listOf("Monitor", "Menu").forEachIndexed { i, nama -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(nama) }) }
+                    }
+                    Gulir { if (tab == 0) MonitorScreen(device, network, storage, battery, history) { selected = it } else {
                     Kelompok("Perangkat")
                     Baris("device", device.model) { selected = it }
                     Baris("battery", battery.level?.let { "$it%" } ?: "") { selected = it }
@@ -82,7 +89,7 @@ class MainActivity : ComponentActivity() {
                     Kelompok("Alat")
                     Baris("clipboard") { selected = it }
                     Baris("tools") { selected = it }
-                }
+                } } }
                 "device" -> Gulir { DeviceScreen(device) }
                 "network" -> Gulir { NetworkScreen(network) }
                 "battery" -> Gulir { BatteryScreen(battery) }
